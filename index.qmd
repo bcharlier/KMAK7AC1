@@ -33,8 +33,9 @@ Compétences acquises
 - 2h * 3 séances de TP sur R et/ou Python en demi groupe
 - Supports de cours en ligne et Moodle
 - Évaluation
-    - 1 Contrôle continu: évaluation sur table 1h
-    - 1 Contrôle terminal: évaluation sur table 2h
+    - ~~1 Contrôle continu: évaluation sur table 1h~~
+    - ~~1 Contrôle terminal: évaluation sur table 2h~~
+    - 1 Contrôle terminal: évaluation sur table 1h30
     - Bonus: *Pull Request* pour améliorer ce cours jusquà 1pt sur la note finale
 
 
@@ -53,7 +54,7 @@ Compétences acquises
 | 05/10 | CM/TD | AFM/ACM |
 | 06/10 | TP1 * 2 | ACP|
 | 07/10 | CM/TD | ACM |
-| 12/10 | CM/TD | Clustering + CC |
-| 14/10 | TP2 * 2 | AFC/ACM |
-| 21/10 | CM/TD | Clustering |
-| 21/10 | TP3 * 2 | Clustering |
+| 12/10 | CM/TD | Clustering (distanciel) |
+| 14/10 | TP2 * 2 | AFC/ACM (distanciel) |
+| 21/10 | CM/TD | Clustering (distanciel) |
+| 21/10 | TP3 * 2 | Clustering (distanciel) |

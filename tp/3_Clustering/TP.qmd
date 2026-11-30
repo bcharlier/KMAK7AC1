@@ -1,0 +1,691 @@
+---
+title: "TP 3 -- Clustering"
+author: B. Charlier, C. Chouquet
+
+format: 
+  html:
+    output-file: TP_Clustering_topdf.html
+
+other-links:
+  - text: "Version PDF"
+    icon: file-pdf
+    href: "TP_Clustering.pdf"
+
+params:
+  correction: true
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+source("../../R/functions.R")
+```
+
+## Exercice. Faut-t-il centrer-réduire les données avant de faire la classification ?
+
+On utilise le jeu de données [`fromages.txt`](data/fromage.txt) » où 29 fromages sont décrits par 9 variables continues.
+
+```{r}
+#| eval: false
+
+X <- read.table("https://bcharlier.github.io/KMAK7AC1/tp/3_Clustering/data/fromage.txt", sep="	", header=TRUE, row.names=1)
+```
+
+```{r}
+#| echo: false
+
+fname <- file.path(get_script_dir(), "data", "fromage.txt")
+X <- read.table(fname, sep="	", header=TRUE, row.names=1)
+print_table(X, scroll=15, max.col.width="5em", vertical.headers = TRUE)
+```
+
+### Sans normalisation
+
+Dans cet partie, il s’agit de faire une classification hiérarchique de Ward avec la distance Euclidienne simple (directement sur $X$) et d’interpréter cette partition à l’aide d’une ACP non normée (analyse du nuage des individus centrés).
+
+
+1. Avec la fonction `var()` de R, calculer les variances des 9 variables. Que pouvez-vous en conclure ?
+
+   ::: {.correction}
+   ```{r}
+
+   vars <- apply(X, 2, var)
+   print(vars)
+   ```
+   :::
+
+   ::: {.correction}
+   De très fortes disparités existent entre les variances des variables (les variables `calories`, `sodium` et `calcium` dominent largement). Sans centrer-réduire, ces variables pèseront de manière excessive dans le calcul de la distance euclidienne.
+   :::
+
+
+2. Faire la classification hiérarchique de Ward avec la distance Euclidienne simple. Regarder le dendrogramme et la partition en 3 classes.
+
+   ::: {.correction}
+   ```{r}
+   #| fig-width: 8
+   #| fig-height: 6
+   #| out-width: "80%"
+
+
+   d_eucl <- dist(X)
+   cah_non_norm <- hclust(d_eucl, method = "ward.D2")
+
+   # Dendrogramme avec les 3 classes
+   library(factoextra)
+   fviz_dend(
+     cah_non_norm,
+     k = 3, palette = "jco",
+     main = "Dendrogramme (données brutes)"
+   ) + theme_metropolis
+
+   # Coupure en 3 classes
+   groupes_non_norm <- cutree(cah_non_norm, k = 3)
+   ```
+   :::
+
+
+3. Avec la fonction `PCA` du package `FactoMineR`, faire l’ACP non normée (sur matrice des variances-covariances) de $X$.
+
+   ::: {.correction}
+   ```{r}
+
+   library(FactoMineR)
+   res_pca_non_norm <- PCA(X, scale.unit = FALSE, graph = FALSE)
+   ```
+   :::
+
+
+4. Représentez le nuage des 29 fromages dans le premier plan factoriel des individus et le nuage des 9 variables dans le premier plan factoriel des variables. Commentez.
+
+   ::: {.columns}
+
+   ::: {.column}
+
+   ::: {.correction}
+   ```{r}
+   #| echo: false
+   #| fig-width: 6
+   #| fig-height: 6
+   library(factoextra)
+
+   fviz_pca_var(res_pca_non_norm,
+               axes = c(1, 2),
+               col.var = "contrib",
+               gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+               repel = TRUE
+               ) +
+     theme_metropolis +
+     theme(legend.position = "bottom")
+   ```
+   :::
+
+   :::
+
+   ::: {.column}
+
+   ::: {.correction}
+   ```{r}
+   #| echo: false
+   #| fig-width: 6
+   #| fig-height: 6
+
+   fviz_pca_ind(res_pca_non_norm,
+               geom = c("point", "text"),
+               pointsize = "cos2",
+               col.ind = "contrib",
+               gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+               labelsize = 6,
+               repel = TRUE) +
+     scale_size_continuous(
+       limits = c(0, 1),
+       breaks = seq(0, 1, by = 0.5),
+       range = c(1, 10),
+       name = expression(cos^2)
+     ) + theme_metropolis +
+     theme(legend.position = "bottom")
+   ```
+   :::
+
+   :::
+
+   :::
+
+
+
+5. Interprétez à l’aide de ces graphiques les classes de la partition en trois classes obtenue avec la méthode de Ward. En déduire pourquoi il peut-être utile ici de centrer-réduire les données avant de faire la classification.
+
+   ::: {.correction}
+   ```{r}
+   #| echo: false
+   #| fig-width: 8
+   #| fig-height: 6
+   #| out-width: "80%"
+
+   fviz_pca_ind(res_pca_non_norm, habillage = as.factor(groupes_non_norm), 
+                addEllipses = TRUE, palette = "jco") +
+     ggplot2::labs(title = "Partition en 3 classes (données brutes) sur l'ACP non normée") + theme_metropolis
+
+   ```
+   :::
+
+   ::: {.correction}
+
+   Sans centrer-réduire, la classification et le premier axe factoriel de l'ACP sont dictés quasi exclusivement par les variables ayant la plus grande variance. Les classes obtenues séparent les fromages principalement selon ces dimensions dominantes, masquant les autres caractéristiques nutritionnelles. Il est donc indispensable de centrer-réduire pour donner le même poids (variance égale à 1) à toutes les variables.
+   :::
+
+### Avec normalisation
+
+Il s'agit de faire une classification hiérarchique de Ward avec la distance Euclidienne normalisée par l’inverse de la variance (i.e distance Euclidienne standard sur la matrice $Z$ centrée-réduite) et d’interpréter les résultats à l’aide d’une ACP normée (analyse du nuage des individus centrés-réduits).
+
+1. Créer la matrice $Z$ des données centrées-réduites avec la fonction `scale()` (en utilisant la variance empirique « population » i.e. non corrigée).
+
+   ::: {.correction}
+   ```{r}
+   n <- nrow(X)
+   moy <- apply(X, 2, mean)
+   ecartype <- apply(X, 2, sd) * sqrt((n-1)/n) # écart-type biaisé (diviseur n)
+
+   Z <- scale(X, center = moy, scale = ecartype)
+   ```
+   :::
+
+2. Faire la classification hiérarchique de Ward avec la distance Euclidienne normalisée par l’inverse de la variance et visualisez le dendrogramme.
+
+   ::: {.correction}
+   ```{r}
+   #| fig-width: 8
+   #| fig-height: 6
+   #| out-width: "80%"
+
+   d_norm <- dist(Z)
+   cah_norm <- hclust(d_norm, method = "ward.D2")
+
+   # Dendrogramme avec les 4 classes
+   fviz_dend(
+     cah_norm,
+     palette = "jco",
+     k = 4,
+     main = "Dendrogramme (données centrées-réduites - var pop)"
+   ) + theme_metropolis
+
+   groupes_norm <- cutree(cah_norm, k = 4)
+   ```
+   :::
+
+3. Avec la fonction `PCA` du package `FactoMineR`, faire l’ACP normée (sur matrice des corrélations) de $X$. 
+
+   ::: {.correction}
+   ```{r}
+
+   library(FactoMineR)
+   res_pca_norm <- PCA(X, scale.unit = TRUE, graph = FALSE)
+   ```
+   :::
+
+
+   ::: {.columns}
+
+   ::: {.column}
+
+   ::: {.correction}
+   ```{r}
+   #| echo: false
+   #| fig-width: 6
+   #| fig-height: 6
+   library(factoextra)
+
+   fviz_pca_var(res_pca_norm,
+               axes = c(1, 2),
+               col.var = "contrib",
+               gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+               repel = TRUE
+               ) +
+     theme_metropolis +
+     theme(legend.position = "bottom")
+   ```
+   :::
+
+   :::
+
+   ::: {.column}
+
+   ::: {.correction}
+   ```{r}
+   #| echo: false
+   #| fig-width: 6
+   #| fig-height: 6
+
+   fviz_pca_ind(res_pca_norm,
+               geom = c("point", "text"),
+               pointsize = "cos2",
+               col.ind = "contrib",
+               gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+               labelsize = 6,
+               repel = TRUE) +
+     scale_size_continuous(
+       limits = c(0, 1),
+       breaks = seq(0, 1, by = 0.5),
+       range = c(1, 10),
+       name = expression(cos^2)
+     ) + theme_metropolis +
+     theme(legend.position = "bottom")
+   ```
+   :::
+
+   :::
+
+   :::
+
+4. Interprétez la partition en 4 classes issues de la classification de Ward.
+
+   ::: {.correction}
+   ```{r}
+   #| fig-width: 8
+   #| fig-height: 6
+   #| out-width: "80%"
+
+   library(factoextra)
+   fviz_pca_ind(res_pca_norm, habillage = as.factor(groupes_norm), 
+                addEllipses = TRUE, palette = "jco") +
+     ggplot2::labs(title = "Partition en 3 classes (données brutes) sur l'ACP non normée") + theme_metropolis
+   ```
+   :::
+
+
+## Exercice. Clustering de données qualitatives.
+
+### Problématique
+
+On souhaite analyser des données relatives à une enquête réalisée sur $810$ clients d'une banque, contenues dans le fichier `banque.csv`. On s'intéresse tout d'abord aux variables suivantes :
+
+  - `crcon` : a des crédits à la consommation ? (`0` : non, `1` : $< 3000$ €, `3` : $> 3000$ €)
+  - `crhab` : a des crédits immobiliers ? (`0` : non, `1` : oui)
+  - `port` :  a un portefeuille de titres boursiers ? (`0` : non, `1` : $< 3000$, `2` : $> 3000$ et $< 15000$, `3` : $> 15000$)
+  - `epliv` : possède un livret d'épargne ? (`0` : non, `1` : $< 3000$, `3` : $> 3000$)
+  - `eplog` : possède un plan d'épargne logement ? (`0` : non, `1` : $< 3000$, `3` : $> 3000$)
+  - `prfin` : prélèvements par un organisme financier (`0` : non, `1` : $< 150$, `2` : $> 150$)
+  - `prtre` : prélèvements par le Trésor public (`0` : non, `1` : $< 150$, `2` : $> 150$)
+
+On charge les données
+
+```{r}
+#| eval: false
+
+banque <- read.csv("https://bcharlier.github.io/KMAK7AC1/tp/3_Clustering/data/banque.csv", header = TRUE, row.names = 1)
+
+donnees.actives=banque[,c(10:13,17:18,21)]
+summary(donnees.actives)
+```
+
+
+::: {.correction}
+```{r}
+#| echo: false
+
+fname <- file.path(get_script_dir(), "data", "banque.csv")
+banque <- read.table(fname, header = TRUE, colClasses = "factor")
+donnees.actives <- banque[, c(10:13, 17:18, 21)]
+
+summary(donnees.actives)
+```
+:::
+
+
+
+### Réduction de dimension
+
+1. Le tableau de Burt $\mathbf{B}$ associé à $Q$ variables qualitatives est une matrice symétrique de taille $\sum_{j=1}^Q K_j \times \sum_{j=1}^Q K_j$ (où $K_j$ est le nombre de modalités de la variable $j$). 
+   
+   - Les **blocs diagonaux** contiennent les tables de contingence de chaque variable avec elle-même (matrices diagonales dont les éléments sont les effectifs marginaux des modalités).
+   - Les **blocs extra-diagonaux** contiennent les tables de contingence croisées entre paires de variables qualitatives.
+
+   Calculer le avec la fonction `acm.burt` de la librairie `ade4`, retrouvez sa structure et
+   relevez les 3 catégories à plus fort effectif, et les 3 catégories à plus faible effectif.
+
+2. On procède à une Analyse des Correspondances Multiples (ACM) :
+
+   a. Utilisez la fonction `MCA` de `FactoMineR` sur le tableau `donnees.actives`.
+
+
+      ```{r}
+
+      library(FactoMineR)
+      acm.b <- MCA(donnees.actives, graph = FALSE, ncp = 10)
+      ```
+
+
+   b. Combien d'axes peut-on raisonnablement conserver ?
+
+
+   c. Quelles sont les catégories qui déterminent ces axes factoriels ? Que peut-on dire de la qualité de représentation de ces catégories sur les axes ?
+
+      ::: {.columns}
+
+      ::: {.column}
+      ```{r}
+      #| echo: false
+
+      # Contributions des modalités aux axes 1 et 2
+      fviz_contrib(acm.b, choice = "var", axes = 1:2, top = 15) + theme_metropolis  +
+        theme(
+          axis.text.x = element_text(angle = 45, hjust = 1))
+      ```
+      :::
+
+      ::: {.column}
+      ```{r}
+      #| echo: false
+
+      # Qualité de représentation (cos2) des modalités
+      fviz_cos2(acm.b, choice = "var", axes = 1:2, top = 15) + theme_metropolis  +
+        theme(
+          axis.text.x = element_text(angle = 45, hjust = 1))
+      ```
+      :::
+
+      :::
+
+
+
+      ::: {.columns}
+
+      ::: {.column}
+
+      ```{r}
+      #| echo: false
+      #| fig-width: 6
+      #| fig-height: 6
+
+      fviz_mca_var(acm.b,
+                  axes = c(1, 2),
+                  pointsize = "cos2",
+                  col.var = "contrib",
+                  gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+                  labelsize = 6,
+                  repel = TRUE) +
+        scale_size_continuous(
+          limits = c(0, 1),
+          breaks = seq(0, 1, by = 0.5),
+          range = c(1, 10),
+          name = expression(cos^2)
+        ) + theme_metropolis +
+        theme(legend.position = "bottom")
+      ```
+
+
+      :::
+
+      ::: {.column}
+
+      ```{r}
+      #| echo: false
+      #| fig-width: 6
+      #| fig-height: 6
+
+      fviz_mca_ind(acm.b,
+                  axes = c(1, 2),
+                  geom = "point",
+                  pointsize = "cos2",
+                  col.ind = "contrib",
+                  gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+                  repel = TRUE) +
+        scale_size_continuous(
+          limits = c(0, 1),
+          breaks = seq(0, 1, by = 0.5),
+          range = c(1, 10),
+          name = expression(cos^2)
+        ) + theme_metropolis +
+        theme(legend.position = "bottom")
+      ```
+
+
+      :::
+
+      :::
+
+
+   d. Lisez la documentation de `factoextra::fviz_ellipses` et représentez le nuage d'individus en y ajoutant les ellipses `norm` :
+
+
+3. On cherche à préciser les caractéristiques des axes en termes de type de client. On s'intéresse donc aux variables supplémentaires suivantes :
+   - `csp` : `agric` (agriculteur), `artis` (artisan), `cadsu` (cadre supérieur), `emplo` (employé), `etudi` (étudiant), `inact` (inactif), `inter` (profession intermédiaire), `ouvri` (ouvrier), `retra` (retraité) ;
+   - `age` (âge du client) : `ai25` ($[18, 25[$), `ai35` ($[25, 35[$), `ai45` ($[35, 45[$), `ai55` ($[45, 55[$), `ai75` ($[55, 75[$) ;
+   - `sexe` du client : `hom`, `fem` ;
+   - `duree` (durée depuis laquelle la personne est cliente) : `dm2` (moins de 2 ans), `d24` (de 2 à 4 ans), `d48` (de 4 à 8 ans), `d812` (de 8 à 12 ans), `dp12` (plus de 12 ans) ;
+   - `oppo` (a déjà fait opposition à un chèque ?) : `oui`, `non` ;
+   - `interdit` (a déjà été interdit bancaire ?) : `oui`, `non` ;
+   - `cableue` (possède une carte bleue ?) : `oui`, `non`.
+
+
+   a. Quelles sont les catégories supplémentaires les plus pertinentes ? *Indication: utiliser le coefficient $\eta^2$.*
+
+   b. À l'aide des graphiques suivants, identifiez les tendances des profils en termes de variables supplémentaires :
+
+      ```{r}
+      #| echo: false
+      #| fig-width: 12
+      #| fig-height: 9
+      #| out-width: "80%"
+
+
+      donnees <- banque[,c(1,2,4,7,10:13,17:18,21)]
+      acm.b.sup <- MCA(donnees, quali.sup=c(1:4), ncp = 3, graph = FALSE)
+
+      fviz_mca_biplot(
+        acm.b.sup, 
+        axes = c(1, 2), 
+        geom.ind = "point", 
+        palette = "jco",
+          labelsize = 6, 
+        map = "symbiplot", col.ind= "lightgrey", repel = TRUE) + theme_metropolis 
+      ```
+
+
+4. Synthétisez vos observations et décrivez les groupes possibles de consommateurs de produits bancaires.
+
+
+### Classification non supervisée sur données qualitatives
+
+Les méthodes de classification non supervisée classiques, telles que la Classification Ascendante Hiérarchique (CAH) utilisant la distance euclidienne ou l'algorithme des $k$-means, sont spécifiquement conçues pour traiter des variables quantitatives. 
+
+Dans le cas présent, le jeu de données étant exclusivement composé de variables qualitatives, il n'est pas possible d'appliquer directement ces algorithmes sur le tableau brut initial. 
+
+Une solution éprouvée consiste à réaliser une **Classification sur Composantes Principales (HCPC - *Hierarchical Clustering on Principal Components*)** : on effectue d'abord une Analyse des Correspondances Multiples (ACM), puis on applique la classification non supervisée sur les coordonnées des individus obtenues sur les premiers axes factoriels retenus.
+
+1. Réaliser une CAH sur les 2 premières coordonnées factorielles de l'ACM contenues dans `...$ind$coord`.
+
+   a. Calculer la distance euclidienne sur les coordonnées des axes retenus :
+
+      ```{r}
+      acm.b.clust <- MCA(banque[,c(10:13,17:18,21)], ncp = 2, graph = FALSE)
+      ```
+
+   b. Réaliser la classification avec la méthode `ward.D2` et afficher l'arbre (dendrogramme) :
+
+   c. Tracer les sauts d'inertie.
+
+   d. Combien de clusters peut-on choisir ? Representer les groupes sur le premier plan factoriel.
+
+
+2. Une fois le nombre de clusters choisi, mettre en œuvre la méthode des $k$-means (toujours à partir des coordonnées factorielles de l'ACM). *Indication : définir une graine pour le générateur de nombres aléatoires. Utiliser l'option `nstart` de `kmeans`.*
+
+
+3. Comparer les deux methodes.
+
+4. Vous pouvez tester la fonction `HCPC` sur les résultats de l'AFCM. Elle a pour avantage de mettre en œuvre une CAH puis des $k$-means de manière intégrée.
+
+   ```{r}
+   res.hcpc <- HCPC(acm.b.clust, graph = FALSE, nb.clust = 4)
+   ```
+
+   La fonction `nb.clust` peut prendre les valeurs :
+   - `-1` pour que R choisisse automatiquement le nombre de clusters ;
+   - `0` pour que vous choisissiez le nombre de clusters (en cliquant sur le dendrogramme), en vous basant sur le graphique de perte d'inertie inter-classe ;
+   - `3` par exemple, pour fixer à 3 le nombre de clusters.
+
+
+## Exercice. $K$-means et quantification des couleurs.
+
+```{r}
+#| include: false
+library(jpeg)
+library(ggplot2)
+library(gridExtra)
+```
+
+### Introduction et Objectifs
+
+La quantification des couleurs est une technique fondamentale de traitement d'image et de compression. Elle consiste à remplacer un espace colorimétrique étendu (par exemple, $2^{24} \approx 16{,}7$ millions de couleurs pour une image RGB standard à 8 bits par canal) par un nombre restreint $k$ de couleurs représentatives.
+
+Dans cet exercice, nous allons :
+1. Charger une image RGB et la structurer sous forme de nuage de points tridimensionnel ($R, G, B$).
+2. Appliquer l'algorithme des $k$-means pour réduire la palette à **$k = 8$**, **$k = 16$** et **$k = 32$** couleurs.
+3. Comparer cette approche non supervisée avec une quantification uniforme par réduction de profondeur binaire.
+4. Analyser l'impact visuel et la distorsion colorimétrique.
+
+
+### Chargement et préparation de l'image
+
+Nous utilisons une image de test pour manipuler les matrices de pixels.
+
+![Arachnothera Magna](data/Arachnothera_magna_-_Kaeng_Krachan.jpg){height=200}
+
+1. Analyser le code suivant. À quoi sert la dernière ligne ?
+   ```{r}
+
+   # Chargement d'une image exemple
+   fname <- file.path(get_script_dir(), "data", "Arachnothera_magna_-_Kaeng_Krachan.jpg")
+   img <- readJPEG(fname)
+   img <- img[, , 1:3]
+   ```
+
+   On pourra afficher des images avec ce code :
+   ```{r}
+   #| eval: false
+
+   plot(c(1, 2), c(1, 2), type = 'n', axes = FALSE, xlab = "", ylab = "")
+   rasterImage(img, 1, 1, 2, 2)
+   ```
+
+   ::: {.correction}
+   Explication de la dernière ligne : `img <- img[, , 1:3]` ne conserve que les trois premiers canaux de couleur (Rouge, Vert, Bleu). Elle permet d'éliminer un éventuel quatrième canal (canal Alpha correspondant à la transparence) afin de garantir que l'image est bien représentée sous la forme d'un tableau tridimensionnel de taille $H \times W \times 3$.
+   :::
+
+2. Afficher les niveaux RGB du pixel situé à la ligne 5 et colonne 67.
+
+   ::: {.correction}
+   ```{r}
+   img[5, 67, 1:3]
+   ```
+   :::
+
+3. On enregistre maintenant les dimensions de l'image originale :
+   ```{r}
+   dims <- dim(img)  # H <- dims[1]; W <- dims[2]; C <- dim[3]
+   ```
+
+   Créez ensuite la matrice `pixels` de taille $(H \times W) \times 3$, dont les lignes contiennent les niveaux RGB de tous les pixels.
+
+   ::: {.correction}
+   ```{r}
+
+   # Transformation du tableau (H x W x 3) en matrice 2D (Pixels x 3 canaux)
+   pixels <- matrix(img, ncol = 3)
+   ```
+   :::
+
+   Vérifier alors que 
+
+   ```{r}
+   i <- 5
+   j <- 67
+   H <- dims[1]
+
+   stopifnot(all(img[i, j, 1:3] == pixels[(j - 1) * H + i, 1:3]))
+   ```
+
+### Application de l'algorithme des $k$-means pour $k \in \{8, 16, 32\}$
+
+L'algorithme des $k$-means partitionne l'espace colorimétrique RGB en $k$ groupes. Chaque pixel est ensuite remplacé par la couleur du centroïde de son cluster d'appartenance. *Indication: L'utilisation de `nstart = 5` permet de stabiliser l'initialisation des centroïdes et d'éviter les minima locaux de l'inertie intra-classe.*
+
+```{r}
+#| eval: false
+
+set.seed(42) # Reproductibilité
+
+# Fonction de quantification par k-means
+quantifier_kmeans <- function(pixels_mat, k, dims_orig) {
+  # Appliquer le kmeans à pixels_mat
+  km <- ...
+  # Remplacement des pixels par leurs centroïdes respectifs
+  pixels_quantifies <- ...
+  # Reconstruction du format image 3D
+  img_quant <- array(pixels_quantifies, dim = dims_orig)
+  return(img_quant)
+}
+
+# Génération des images quantifiées
+img_k8  <- quantifier_kmeans(pixels, k = 8, dims)
+img_k16 <- quantifier_kmeans(pixels, k = 16, dims)
+img_k32 <- quantifier_kmeans(pixels, k = 32, dims)
+```
+
+
+::: {.correction}
+```{r}
+
+set.seed(42) # Reproductibilité
+
+# Fonction de quantification par k-means
+quantifier_kmeans <- function(pixels_mat, k, dims_orig) {
+  km <- kmeans(pixels_mat, centers = k, nstart = 5)
+  # Remplacement des pixels par leurs centroïdes respectifs
+  pixels_quantifies <- km$centers[km$cluster, ]
+  # Reconstruction du format image 3D
+  img_quant <- array(pixels_quantifies, dim = dims_orig)
+  return(img_quant)
+}
+
+# Génération des images quantifiées
+img_k8  <- quantifier_kmeans(pixels, k = 8, dims)
+img_k16 <- quantifier_kmeans(pixels, k = 16, dims)
+img_k32 <- quantifier_kmeans(pixels, k = 32, dims)
+```
+:::
+
+
+
+### Comparaison avec la quantification uniforme par réduction de bits
+
+La quantification uniforme consiste à tronquer uniformément les bits de poids faible de chaque canal indépendamment de la distribution réelle des couleurs.
+
+1. À partir de l'image originale, créer des images avec $k=2,3$ bit par canal
+
+   ```{r}
+
+   # Fonction de quantification uniforme sur b bits par canal
+   quantifier_bits <- function(img_mat, bits) {
+     niveaux <- 2^bits
+     img_bits <- round(img_mat * (niveaux - 1)) / (niveaux - 1)
+     return(img_bits)
+   }
+
+   # Simulation de réductions de profondeur de bits
+   img_bit2 <- quantifier_bits(img, bits = 2) # 2 bit/canal (64 couleurs max au total)
+   img_bit3 <- quantifier_bits(img, bits = 3) # 3 bits/canal (512 couleurs max au total)
+   ```
+
+2. Comparer les résultats des deux méthodes.
+
+   ```{r}
+   # 4. Visualisation comparative
+   par(mfrow = c(2, 3), mar = c(1, 1, 2, 1))
+   plot(c(1, 2), c(1, 2), type = 'n', axes = FALSE, xlab = "", ylab = ""); rasterImage(img, 1, 1, 2, 2); title("1. Originale")
+   plot(c(1, 2), c(1, 2), type = 'n', axes = FALSE, xlab = "", ylab = ""); rasterImage(img_k8, 1, 1, 2, 2); title("2. K-means (k = 8)")
+   plot(c(1, 2), c(1, 2), type = 'n', axes = FALSE, xlab = "", ylab = ""); rasterImage(img_k16, 1, 1, 2, 2); title("3. K-means (k = 16)")
+   plot(c(1, 2), c(1, 2), type = 'n', axes = FALSE, xlab = "", ylab = ""); rasterImage(img_k32, 1, 1, 2, 2); title("4. K-means (k = 32)")
+   plot(c(1, 2), c(1, 2), type = 'n', axes = FALSE, xlab = "", ylab = ""); rasterImage(img_bit2, 1, 1, 2, 2); title("5. 64 couleurs")
+   plot(c(1, 2), c(1, 2), type = 'n', axes = FALSE, xlab = "", ylab = ""); rasterImage(img_bit3, 1, 1, 2, 2); title("6. 512 couleurs")
+   ```
