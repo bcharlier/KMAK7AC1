@@ -16,6 +16,8 @@ project:
     - tp/1_ACP/data/eaux.txt
     - tp/2_AFC-ACM/data/chiens.csv
     - tp/2_AFC-ACM/data/writers.csv
+    - tp/3_Clustering/data/banque.csv
+    - tp/3_Clustering/data/fromage.txt
   render:
   - index.qmd
   - resources.qmd
